@@ -206,8 +206,22 @@ function terrainColor(x, z, h, slope) {
   return [base[0] * shade, base[1] * shade, base[2] * shade];
 }
 
+/** Soft cloud shadow over a ground point: the darkest under the nearest cloud, fading to none.
+ * The clouds drift with time, so their shadows slide over the sea and the islands. */
+function cloudShade(x, z, time) {
+  let shade = 0;
+  for (const cloud of CLOUDS) {
+    const d = Math.hypot(x - (cloud.x + time * 7), z - (cloud.z + time * 2.5));
+    const r = cloud.r * 1.15;
+    if (d >= r) continue;
+    const t = 1 - d / r;
+    shade = Math.max(shade, t * t * (3 - 2 * t) * 0.55);
+  }
+  return shade;
+}
+
 /** The ground: a grid of quads ahead of the camera, far rows first, each flat-shaded. */
-function drawTerrain(ctx, cam, project, dusk) {
+function drawTerrain(ctx, cam, project, dusk, time) {
   const fx = Math.sin(cam.heading);
   const fz = Math.cos(cam.heading);
   const rx = Math.cos(cam.heading);
@@ -244,7 +258,9 @@ function drawTerrain(ctx, cam, project, dusk) {
       const avgH = (h1 + h2 + h3 + h4) / 4;
       const cell = Math.hypot(x1 - x3, z1 - z3) || 1;
       const slope = Math.max(Math.abs(h1 - h3), Math.abs(h2 - h4)) / cell;
-      const col = mix(terrainColor(cxw, czw, avgH, slope), haze, hazeT);
+      let col = mix(terrainColor(cxw, czw, avgH, slope), haze, hazeT);
+      const shade = cloudShade(cxw, czw, time) * (1 - dusk * 0.5);
+      if (shade > 0.01) col = mix(col, [24, 38, 52], shade * 0.5);
       const style = rgb(col); ctx.fillStyle = style; ctx.strokeStyle = style; ctx.lineWidth = 1;
       ctx.beginPath(); ctx.moveTo(p1.x, p1.y); ctx.lineTo(p2.x, p2.y); ctx.lineTo(p3.x, p3.y);
       ctx.lineTo(p4.x, p4.y); ctx.closePath(); ctx.fill(); ctx.stroke();
@@ -252,6 +268,20 @@ function drawTerrain(ctx, cam, project, dusk) {
       if (avgH < -2 && hash2(Math.floor(cxw / 55), Math.floor(czw / 55)) > 0.72) {
         ctx.strokeStyle = 'rgba(170, 226, 214, 0.22)'; ctx.beginPath(); ctx.moveTo(p4.x, p4.y);
         ctx.lineTo(p3.x, p3.y); ctx.stroke();
+      }
+      // Sun glints: warm dashes on the water, brightest along the sun's bearing, shimmering.
+      if (avgH < -2) {
+        const toCell = Math.atan2(cxw - cam.x, czw - cam.z);
+        const facing = Math.max(0, Math.cos(toCell - 1.15));
+        const g = hash2(Math.floor(cxw / 38 + time * 1.1), Math.floor(czw / 38 - time * 0.5));
+        if (g > 0.9 - facing * 0.32) {
+          const mx = (p1.x + p2.x) / 2;
+          const my = (p1.y + p2.y) / 2;
+          const len = (5 + facing * 12) * clamp(p1.s / 3, 0.4, 1.8);
+          ctx.strokeStyle = `rgba(255, 238, 198, ${0.22 + facing * 0.4})`;
+          ctx.lineWidth = 1.3;
+          ctx.beginPath(); ctx.moveTo(mx - len, my); ctx.lineTo(mx + len, my); ctx.stroke();
+        }
       }
     }
   }
@@ -334,9 +364,9 @@ function drawRunway(ctx, project, time) {
       if (pt === null) continue;
       const r = clamp(pt.s * 1.6, 0.8, 4.5);
       const warm = Math.round(z / 24) % 2 === 0;
-      ctx.fillStyle = warm ? 'rgba(255, 196, 94, 0.28)' : 'rgba(220, 240, 255, 0.28)'; ctx.beginPath();
-      ctx.arc(pt.x, pt.y, r * 2.6, 0, TAU); ctx.fill(); ctx.fillStyle = warm ? '#ffd47a' : '#e8f6ff';
-      ctx.beginPath(); ctx.arc(pt.x, pt.y, r, 0, TAU); ctx.fill();
+      ctx.fillStyle = warm ? 'rgba(255, 196, 94, 0.42)' : 'rgba(220, 240, 255, 0.42)'; ctx.beginPath();
+      ctx.arc(pt.x, pt.y, r * 3.2, 0, TAU); ctx.fill(); ctx.fillStyle = warm ? '#ffd47a' : '#e8f6ff';
+      ctx.beginPath(); ctx.arc(pt.x, pt.y, r * 1.15, 0, TAU); ctx.fill();
     }
   }
   // PAPI: four lights beside the threshold, red below the glide path, white above.
@@ -504,19 +534,19 @@ function drawBeacon(ctx, project, ring, time) {
   const top = project(ring.x, ring.y, ring.z);
   const base = project(ring.x, ground, ring.z);
   if (top === null || base === null) return;
-  const wTop = Math.max(2, 12 * top.s);
-  const wBase = Math.max(3, 12 * base.s);
+  const wTop = Math.max(2.4, 14 * top.s);
+  const wBase = Math.max(3.4, 14 * base.s);
   const grad = ctx.createLinearGradient(0, top.y, 0, base.y);
-  grad.addColorStop(0, 'rgba(255, 214, 120, 0.34)');
-  grad.addColorStop(0.7, 'rgba(255, 214, 120, 0.1)');
-  grad.addColorStop(1, 'rgba(255, 214, 120, 0.02)'); ctx.fillStyle = grad; ctx.beginPath();
+  grad.addColorStop(0, 'rgba(255, 214, 120, 0.48)');
+  grad.addColorStop(0.7, 'rgba(255, 214, 120, 0.17)');
+  grad.addColorStop(1, 'rgba(255, 214, 120, 0.05)'); ctx.fillStyle = grad; ctx.beginPath();
   ctx.moveTo(top.x - wTop, top.y); ctx.lineTo(top.x + wTop, top.y); ctx.lineTo(base.x + wBase, base.y);
   ctx.lineTo(base.x - wBase, base.y); ctx.closePath(); ctx.fill();
   // Bands of light climbing the column.
   for (let k = 0; k < 3; k += 1) {
     const t = ((time * 0.35 + k / 3) % 1);
     const yy = lerp(base.y, top.y, t);
-    const ww = lerp(wBase, wTop, t); ctx.fillStyle = `rgba(255, 228, 150, ${0.22 * (1 - t)})`;
+    const ww = lerp(wBase, wTop, t); ctx.fillStyle = `rgba(255, 232, 160, ${0.34 * (1 - t)})`;
     ctx.fillRect(top.x - ww, yy - 5, ww * 2, 10);
   }
 }
@@ -709,7 +739,7 @@ export function render(ctx, game, time) {
   const dusk = LOOK.dusk;
   const plane = game.plane;
   drawSky(ctx, cam, project, time, dusk);
-  drawTerrain(ctx, cam, project, dusk);
+  drawTerrain(ctx, cam, project, dusk, time);
   // Everything standing on the terrain goes into one depth-sorted list.
   const items = [];
   const push = (depth, draw) => items.push({ depth, draw });
