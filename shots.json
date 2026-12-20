@@ -1,0 +1,6 @@
+[
+  { "name": "1-cover.jpg", "query": "?shot=cover&seed=1" },
+  { "name": "2-cockpit-landing.jpg", "query": "?shot=cockpit&seed=1" },
+  { "name": "3-ring-town.jpg", "query": "?shot=ring&seed=1" },
+  { "name": "4-parcel-dusk.jpg", "query": "?shot=parcel&seed=1" }
+]
