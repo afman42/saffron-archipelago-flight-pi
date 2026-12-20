@@ -1,3 +1,8 @@
+// Saffron Archipelago: a dawn mail-plane game over a procedural archipelago, flown as three
+// missions: Ring Run (thread eight golden rings), Gentle Landing (set down on the island runway)
+// and Parcel Dash (drop five parcels on the bay's boats). game/ is the whole game; this program
+// copies it and its screenshots to the output directory and writes the dossier the judge reads.
+//
 // A working best-game-01 entry (Node 22, standard library only): the game is this directory's
 // game/ folder, plain static files a desktop browser loads offline (game/index.html and its ES
 // modules, no library and no network request), and the program hands it in. It copies game/ and
@@ -43,12 +48,28 @@ try {
     join(out, 'dossier.json'),
     buildDossier(out, caps),
   );
+  console.log(entrySummary(join(out, 'game'), join(out, 'screenshots')));
 } catch (err) {
   if (!(err instanceof DossierError)) throw err;
   // buildDossier stops at its first refusal; print every one, each path with the cap it is over, and exit 1. The
   // grader keeps a run's output from you, so a local run (above) is where you read this before you submit.
   console.error(refusalReport(out, 'game', caps, err));
   process.exitCode = 1;
+}
+
+/**
+ * One line for the terminal after the dossier: how many files make up the game and how many
+ * screenshots were handed in. Reads only directory listings.
+ */
+function entrySummary(gameDir: string, shotsDir: string): string {
+  const files = readdirSync(gameDir, { recursive: true, withFileTypes: true }).filter((e) => e.isFile()).length;
+  let shots = 0;
+  try {
+    shots = readdirSync(shotsDir, { withFileTypes: true }).filter((e) => e.isFile() && !e.name.startsWith('.')).length;
+  } catch {
+    shots = 0;
+  }
+  return `Saffron Archipelago: ${files} game files, ${shots} screenshots.`;
 }
 
 // ---- dossier refusals: this block is the same in every make.fun game and app kit's main.ts ----
